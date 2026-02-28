@@ -1,0 +1,19 @@
+version: "3.8"
+
+# Development overrides
+services:
+  postgres:
+    ports:
+      - "5432:5432"
+
+  redis:
+    ports:
+      - "6379:6379"
+
+  gateway:
+    ports:
+      - "5100:80"
+
+  frontend:
+    ports:
+      - "3000:3000"

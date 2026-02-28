@@ -1,0 +1,131 @@
+version: "3.8"
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: devsphere-postgres
+    environment:
+      POSTGRES_USER: devsphere
+      POSTGRES_PASSWORD: devsphere_dev
+      POSTGRES_DB: devsphere
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/scripts/init-db.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U devsphere"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: devsphere-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  gateway:
+    build:
+      context: .
+      dockerfile: infra/docker/gateway.Dockerfile
+    container_name: devsphere-gateway
+    ports:
+      - "5100:80"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:80
+      - ReverseProxy__Clusters__auth-cluster__Destinations__auth-service__Address=http://auth:80
+      - ReverseProxy__Clusters__workspace-cluster__Destinations__workspace-service__Address=http://workspace:80
+      - ReverseProxy__Clusters__ai-cluster__Destinations__ai-service__Address=http://ai:80
+      - ReverseProxy__Clusters__billing-cluster__Destinations__billing-service__Address=http://billing:80
+    depends_on:
+      auth:
+        condition: service_started
+      workspace:
+        condition: service_started
+      ai:
+        condition: service_started
+      billing:
+        condition: service_started
+
+  auth:
+    build:
+      context: .
+      dockerfile: infra/docker/auth.Dockerfile
+    container_name: devsphere-auth
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:80
+      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=devsphere_auth;Username=devsphere;Password=devsphere_dev
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  workspace:
+    build:
+      context: .
+      dockerfile: infra/docker/workspace.Dockerfile
+    container_name: devsphere-workspace
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:80
+      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=devsphere_workspace;Username=devsphere;Password=devsphere_dev
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  ai:
+    build:
+      context: .
+      dockerfile: infra/docker/ai.Dockerfile
+    container_name: devsphere-ai
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:80
+      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=devsphere_ai;Username=devsphere;Password=devsphere_dev
+      - AI__Claude__ApiKey=${CLAUDE_API_KEY:-}
+      - AI__OpenAI__ApiKey=${OPENAI_API_KEY:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  billing:
+    build:
+      context: .
+      dockerfile: infra/docker/billing.Dockerfile
+    container_name: devsphere-billing
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:80
+      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=devsphere_billing;Username=devsphere;Password=devsphere_dev
+      - Stripe__SecretKey=${STRIPE_SECRET_KEY:-}
+      - Stripe__WebhookSecret=${STRIPE_WEBHOOK_SECRET:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: .
+      dockerfile: infra/docker/frontend.Dockerfile
+    container_name: devsphere-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+    depends_on:
+      - gateway
+
+volumes:
+  postgres_data:
+  redis_data:

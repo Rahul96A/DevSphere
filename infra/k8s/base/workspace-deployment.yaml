@@ -1,0 +1,58 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: workspace
+  namespace: devsphere
+  labels:
+    app: workspace
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: workspace
+  template:
+    metadata:
+      labels:
+        app: workspace
+    spec:
+      containers:
+        - name: workspace
+          image: devsphere/workspace:latest
+          ports:
+            - containerPort: 80
+          envFrom:
+            - configMapRef:
+                name: devsphere-config
+          env:
+            - name: ASPNETCORE_URLS
+              value: "http://+:80"
+            - name: ConnectionStrings__DefaultConnection
+              valueFrom:
+                secretKeyRef:
+                  name: devsphere-secrets
+                  key: WORKSPACE_DB_CONNECTION
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "200m"
+            limits:
+              memory: "1Gi"
+              cpu: "1000m"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 80
+            initialDelaySeconds: 10
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: workspace-service
+  namespace: devsphere
+spec:
+  selector:
+    app: workspace
+  ports:
+    - port: 80
+      targetPort: 80
