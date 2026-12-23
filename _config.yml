@@ -1,0 +1,13 @@
+title: "DevSphere"
+exclude:
+  - ".editorconfig"
+  - ".github"
+  - ".gitignore"
+  - "DevSphere.sln"
+  - "Directory.Build.props"
+  - "Directory.Packages.props"
+  - "docker-compose.override.yml"
+  - "docker-compose.yml"
+  - "global.json"
+  - "infra"
+  - "src"
